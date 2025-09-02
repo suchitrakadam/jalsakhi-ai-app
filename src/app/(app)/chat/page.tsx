@@ -23,16 +23,20 @@ type Message = {
   chartConfig?: ChartConfig;
   chartKeys?: string[];
   fileName?: string;
+  timestamp?: string;
 };
 
+type Conversation = {
+  id: string;
+  title: string;
+  messages: Message[];
+};
+
+
 export default function ChatPage() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'init',
-      role: 'assistant',
-      content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today?",
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [currentConversationId, setCurrentConversationId] = useState<string | null>(null);
+
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [activeChart, setActiveChart] = useState<{data: any, config: ChartConfig, keys: string[]} | null>(null);
@@ -46,10 +50,41 @@ export default function ChatPage() {
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
+    const newConversationId = `conversation_${Date.now()}`;
+    const initialMessage: Message = {
+      id: 'init',
+      role: 'assistant',
+      content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today?",
+      timestamp: new Date().toISOString(),
+    };
+    setMessages([initialMessage]);
+    setCurrentConversationId(newConversationId);
+  }, []);
+
+  useEffect(() => {
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
+
+  useEffect(() => {
+    if (messages.length > 1 && currentConversationId) {
+      const conversation: Conversation = {
+        id: currentConversationId,
+        title: messages.find(m => m.role === 'user')?.content.substring(0, 40) || 'New Chat',
+        messages: messages,
+      };
+      const allConversations: Conversation[] = JSON.parse(localStorage.getItem('chatHistory') || '[]');
+      const existingIndex = allConversations.findIndex(c => c.id === currentConversationId);
+      if (existingIndex > -1) {
+        allConversations[existingIndex] = conversation;
+      } else {
+        allConversations.unshift(conversation);
+      }
+      localStorage.setItem('chatHistory', JSON.stringify(allConversations));
+    }
+  }, [messages, currentConversationId]);
+
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -132,6 +167,7 @@ export default function ChatPage() {
       role: 'user',
       content: input,
       fileName: uploadedFile?.name,
+      timestamp: new Date().toISOString(),
     };
     setMessages(prev => [...prev, userMessage]);
     const currentInput = input;
@@ -147,7 +183,7 @@ export default function ChatPage() {
         detectedLang = await detectLanguage(currentInput);
       }
 
-      if (detectedLang !== 'English') {
+      if (detectedLang !== 'English' && currentInput.trim()) {
         queryInEnglish = await translateToEnglish(currentInput);
       }
 
@@ -164,7 +200,10 @@ export default function ChatPage() {
       }
       
       const responseInEnglish = result.response;
-      const finalResponse = await translateResponse(responseInEnglish, detectedLang);
+      let finalResponse = responseInEnglish;
+      if (detectedLang !== 'English') {
+        finalResponse = await translateResponse(responseInEnglish, detectedLang);
+      }
 
       const { text: content, chart } = parseResponseForChart(finalResponse);
 
@@ -174,7 +213,8 @@ export default function ChatPage() {
         content,
         chartData: chart?.data,
         chartConfig: chart?.config,
-        chartKeys: chart?.keys
+        chartKeys: chart?.keys,
+        timestamp: new Date().toISOString(),
       };
       
       setMessages(prev => [...prev, assistantMessage]);

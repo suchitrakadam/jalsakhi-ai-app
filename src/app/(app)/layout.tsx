@@ -13,7 +13,7 @@ import {
   SidebarFooter,
 } from '@/components/ui/sidebar';
 import { Logo } from '@/components/icons';
-import { MessageCircle, FileText, BarChart2, Github } from 'lucide-react';
+import { MessageCircle, FileText, BarChart2, Github, History } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/chat')) return 'Chat';
     if (pathname.startsWith('/reports')) return 'Report Generation';
     if (pathname.startsWith('/explore')) return 'Data Explorer';
+    if (pathname.startsWith('/chat-history')) return 'Chat History';
+    if (pathname.startsWith('/report-history')) return 'Report History';
     return 'JalSakhi AI';
   };
 
@@ -60,6 +62,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <Link href="/explore">
                   <BarChart2 />
                   <span>Data Explorer</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={pathname.startsWith('/chat-history')} tooltip="Chat History">
+                <Link href="/chat-history">
+                  <History />
+                  <span>Chat History</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={pathname.startsWith('/report-history')} tooltip="Report History">
+                <Link href="/report-history">
+                  <History />
+                  <span>Report History</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

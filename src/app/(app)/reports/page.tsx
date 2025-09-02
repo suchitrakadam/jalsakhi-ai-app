@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,14 @@ const exampleQueries = [
     'Report on arsenic contamination in West Bengal groundwater.',
     'Future trends for groundwater resources in India by 2030.',
 ];
+
+type ReportHistoryItem = {
+  id: string;
+  query: string;
+  report: string;
+  timestamp: string;
+  language: string;
+}
 
 export default function ReportsPage() {
   const [query, setQuery] = useState('');
@@ -53,6 +61,20 @@ export default function ReportsPage() {
       const finalReport = await translateResponse(reportInEnglish, detectedLang);
 
       setReport(finalReport);
+
+      // Save to history
+      const historyItem: ReportHistoryItem = {
+        id: `report_${Date.now()}`,
+        query,
+        report: finalReport,
+        timestamp: new Date().toISOString(),
+        language: detectedLang,
+      };
+
+      const history: ReportHistoryItem[] = JSON.parse(localStorage.getItem('reportHistory') || '[]');
+      history.unshift(historyItem);
+      localStorage.setItem('reportHistory', JSON.stringify(history));
+
     } catch (error) {
       console.error('Error generating report:', error);
       toast({
