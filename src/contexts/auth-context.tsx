@@ -28,7 +28,7 @@ export const AuthProvider = ({ children }: {children: React.ReactNode}) => {
     if (!isFirebaseEnabled) {
         setLoading(false);
         // Set a mock user if you want to test UI without real auth
-        // setUser({ email: 'test@example.com' } as User); 
+        setUser({ email: 'test@example.com' } as User); 
         console.warn("Firebase is not configured. Authentication is disabled.");
         return;
     }
@@ -41,17 +41,26 @@ export const AuthProvider = ({ children }: {children: React.ReactNode}) => {
   }, []);
   
   const login = (email: string, pass: string) => {
-    if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
+    if (!isFirebaseEnabled) {
+        setUser({ email } as User);
+        return Promise.resolve();
+    }
     return signInWithEmailAndPassword(auth, email, pass);
   };
   
   const signup = (email: string, pass: string) => {
-    if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
+    if (!isFirebaseEnabled) {
+        setUser({ email } as User);
+        return Promise.resolve();
+    }
     return createUserWithEmailAndPassword(auth, email, pass);
   };
 
   const logout = async () => {
-    if (!isFirebaseEnabled) return;
+    if (!isFirebaseEnabled) {
+        setUser(null);
+        return;
+    };
     await signOut(auth);
     setUser(null);
   };
