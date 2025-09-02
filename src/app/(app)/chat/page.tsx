@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon } from 'lucide-react';
+import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon, Square } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
 import { summarizeDocument } from '@/ai/flows/summarize-document';
@@ -48,6 +48,8 @@ export default function ChatPage() {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
 
   useEffect(() => {
     const newConversationId = `conversation_${Date.now()}`;
@@ -158,9 +160,21 @@ export default function ChatPage() {
     return { text, chart: null };
   };
 
+  const handleStopGenerating = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsLoading(false);
+      toast({ title: 'Generation stopped' });
+    }
+  };
+
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if ((!input.trim() && !uploadedFile) || isLoading) return;
+
+    abortControllerRef.current = new AbortController();
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -199,11 +213,15 @@ export default function ChatPage() {
         result = await naturalLanguageDataQuery({ query: queryInEnglish });
       }
       
+      if (abortControllerRef.current?.signal.aborted) return;
+
       const responseInEnglish = result.response;
       let finalResponse = responseInEnglish;
       if (detectedLang !== 'English') {
         finalResponse = await translateResponse(responseInEnglish, detectedLang);
       }
+       if (abortControllerRef.current?.signal.aborted) return;
+
 
       const { text: content, chart } = parseResponseForChart(finalResponse);
 
@@ -225,15 +243,22 @@ export default function ChatPage() {
         localStorage.setItem('activeChartData', JSON.stringify(chartPayload));
       }
 
-    } catch (error) {
-      console.error('Chat error:', error);
-      toast({
-        title: 'An error occurred',
-        description: 'Failed to get a response from the AI. Please try again.',
-        variant: 'destructive',
-      });
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        console.log('Request aborted by user.');
+      } else {
+        console.error('Chat error:', error);
+        toast({
+          title: 'An error occurred',
+          description: 'Failed to get a response from the AI. Please try again.',
+          variant: 'destructive',
+        });
+      }
     } finally {
-      setIsLoading(false);
+       if (!abortControllerRef.current?.signal.aborted) {
+        setIsLoading(false);
+      }
+      abortControllerRef.current = null;
     }
   };
 
@@ -334,10 +359,17 @@ export default function ChatPage() {
               <Mic className="h-4 w-4" />
               <span className="sr-only">Use microphone</span>
             </Button>
-            <Button type="submit" size="icon" disabled={isLoading || (!input.trim() && !uploadedFile)}>
-              <Send className="h-4 w-4" />
-              <span className="sr-only">Send</span>
-            </Button>
+            {isLoading ? (
+               <Button type="button" size="icon" variant="destructive" onClick={handleStopGenerating}>
+                <Square className="h-4 w-4" />
+                <span className="sr-only">Stop</span>
+              </Button>
+            ) : (
+              <Button type="submit" size="icon" disabled={!input.trim() && !uploadedFile}>
+                <Send className="h-4 w-4" />
+                <span className="sr-only">Send</span>
+              </Button>
+            )}
           </form>
         </CardFooter>
       </Card>
@@ -372,3 +404,5 @@ declare global {
     webkitSpeechRecognition: any;
   }
 }
+
+    
