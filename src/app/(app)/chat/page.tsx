@@ -1,11 +1,11 @@
 'use client';
-import { useState, useRef, useEffect, use } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Send, Languages, Bot, User, Sparkles, BarChart2 } from 'lucide-react';
+import { Send, Languages, Bot, User, Sparkles, BarChart2, Mic, Paperclip, File as FileIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
   Select,
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
+import { summarizeDocument } from '@/ai/flows/summarize-document';
 import { translateText } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import WaterChart from '@/components/water-chart';
@@ -28,6 +29,7 @@ type Message = {
   chartData?: any;
   chartConfig?: ChartConfig;
   chartKeys?: string[];
+  fileName?: string;
 };
 
 const languages = [
@@ -46,16 +48,71 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [language, setLanguage] = useState('English');
   const [activeChart, setActiveChart] = useState<{data: any, config: ChartConfig, keys: string[]} | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [fileDataUri, setFileDataUri] = useState<string | null>(null);
 
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
+
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = false;
+      recognitionRef.current.lang = 'en-US';
+      recognitionRef.current.interimResults = false;
+      recognitionRef.current.onresult = (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        setInput(transcript);
+        setIsRecording(false);
+      };
+      recognitionRef.current.onerror = (event: any) => {
+        console.error('Speech recognition error', event.error);
+        toast({ title: 'Voice recognition error', description: event.error, variant: 'destructive' });
+        setIsRecording(false);
+      };
+       recognitionRef.current.onend = () => {
+        setIsRecording(false);
+      };
+    }
+  }, [toast]);
   
+  const handleToggleRecording = () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+    } else {
+      if (recognitionRef.current) {
+        recognitionRef.current.start();
+        setIsRecording(true);
+      } else {
+        toast({ title: 'Voice recognition not supported', description: 'Your browser does not support voice recognition.', variant: 'destructive' });
+      }
+    }
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setUploadedFile(file);
+      const reader = new FileReader();
+      reader.onload = (loadEvent) => {
+        setFileDataUri(loadEvent.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+      toast({ title: 'File selected', description: `${file.name} is ready to be analyzed.`});
+    }
+  };
+
   const parseResponseForChart = (text: string) => {
     const chartRegex = /\[CHART_DATA:(.*?)\]/s;
     const match = text.match(chartRegex);
@@ -80,21 +137,32 @@ export default function ChatPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    if ((!input.trim() && !uploadedFile) || isLoading) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
       content: input,
+      fileName: uploadedFile?.name,
     };
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
 
     try {
-      const queryInEnglish = language === 'English' ? input : await translateText(input, 'English');
-
-      const result = await naturalLanguageDataQuery({ query: queryInEnglish });
+      let result;
+      if (uploadedFile && fileDataUri) {
+         result = await summarizeDocument({
+          documentDataUri: fileDataUri,
+          query: input || `Summarize the attached document: ${uploadedFile.name}`,
+        });
+        setUploadedFile(null);
+        setFileDataUri(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      } else {
+        const queryInEnglish = language === 'English' ? input : await translateText(input, 'English');
+        result = await naturalLanguageDataQuery({ query: queryInEnglish });
+      }
       
       const responseInEnglish = result.response;
       const finalResponse = language === 'English' ? responseInEnglish : await translateText(responseInEnglish, language);
@@ -161,6 +229,13 @@ export default function ChatPage() {
                   )}
                   <div className={cn('max-w-[75%] rounded-lg p-3 text-sm', 
                     message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+                    
+                    {message.fileName && (
+                      <div className="flex items-center gap-2 p-2 mb-2 border rounded-md bg-primary/10 border-primary/20">
+                        <FileIcon className="w-4 h-4" />
+                        <span className="text-xs font-medium truncate">{message.fileName}</span>
+                      </div>
+                    )}
                     <p className="whitespace-pre-wrap font-body">{message.content}</p>
                     {message.chartData && (
                        <Button variant="secondary" size="sm" className="mt-2" onClick={() => setActiveChart({data: message.chartData, config: message.chartConfig!, keys: message.chartKeys!})}>
@@ -196,14 +271,23 @@ export default function ChatPage() {
           <form onSubmit={handleSubmit} className="flex w-full items-center space-x-2">
             <Input
               id="message"
-              placeholder="Ask about groundwater data..."
+              placeholder={isRecording ? "Listening..." : "Ask about data or upload a file..."}
               className="flex-1 text-base"
               autoComplete="off"
               value={input}
               onChange={e => setInput(e.target.value)}
-              disabled={isLoading}
+              disabled={isLoading || isRecording}
             />
-            <Button type="submit" size="icon" disabled={isLoading}>
+            <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".txt,.pdf,.csv" />
+            <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
+              <Paperclip className="h-4 w-4" />
+              <span className="sr-only">Attach file</span>
+            </Button>
+            <Button type="button" size="icon" variant={isRecording ? "destructive" : "ghost"} onClick={handleToggleRecording} disabled={isLoading}>
+              <Mic className="h-4 w-4" />
+              <span className="sr-only">Use microphone</span>
+            </Button>
+            <Button type="submit" size="icon" disabled={isLoading || (!input.trim() && !uploadedFile)}>
               <Send className="h-4 w-4" />
               <span className="sr-only">Send</span>
             </Button>
@@ -218,13 +302,26 @@ export default function ChatPage() {
           {activeChart ? (
             <WaterChart data={activeChart.data} config={activeChart.config} dataKeys={activeChart.keys} />
           ) : (
-            <div className="text-center text-muted-foreground">
+             <div className="text-center text-muted-foreground">
               <BarChart2 className="w-16 h-16 mx-auto mb-4" />
               <p>Interactive charts related to your conversation will appear here.</p>
+               {uploadedFile && (
+                <div className="mt-4 flex items-center justify-center gap-2 p-3 border rounded-lg bg-muted/50">
+                  <FileIcon className="w-5 h-5 text-primary" />
+                  <span className="text-sm font-medium truncate">{uploadedFile.name}</span>
+                </div>
+              )}
             </div>
           )}
         </CardContent>
       </Card>
     </div>
   );
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition: any;
+    webkitSpeechRecognition: any;
+  }
 }

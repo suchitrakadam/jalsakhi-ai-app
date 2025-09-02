@@ -14,6 +14,10 @@ const exampleQueries = [
     'A summary of water quality in the state of Rajasthan.',
     'Extraction rates vs. recharge rates in Punjab over the last 5 years.',
     'Impact of monsoon seasons on groundwater in Kerala.',
+    'Analysis of groundwater depletion in Chennai.',
+    'Compare groundwater availability in Maharashtra and Gujarat.',
+    'Report on arsenic contamination in West Bengal groundwater.',
+    'Future trends for groundwater resources in India by 2030.',
 ];
 
 export default function ReportsPage() {
