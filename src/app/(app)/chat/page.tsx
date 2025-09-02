@@ -218,9 +218,13 @@ export default function ChatPage() {
       };
       
       setMessages(prev => [...prev, assistantMessage]);
-      if(chart){
-        setActiveChart({ data: chart.data, config: chart.config, keys: chart.keys });
+      
+      const chartPayload = chart ? { data: chart.data, config: chart.config, keys: chart.keys } : null;
+      if(chartPayload){
+        setActiveChart(chartPayload);
+        localStorage.setItem('activeChartData', JSON.stringify(chartPayload));
       }
+
     } catch (error) {
       console.error('Chat error:', error);
       toast({
@@ -232,6 +236,11 @@ export default function ChatPage() {
       setIsLoading(false);
     }
   };
+
+  const displayChart = (chart: {data: any, config: ChartConfig, keys: string[]}) => {
+    setActiveChart(chart);
+    localStorage.setItem('activeChartData', JSON.stringify(chart));
+  }
   
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -275,7 +284,7 @@ export default function ChatPage() {
                     )}
                     <p className="whitespace-pre-wrap font-body">{message.content}</p>
                     {message.chartData && (
-                       <Button variant="secondary" size="sm" className="mt-2" onClick={() => setActiveChart({data: message.chartData, config: message.chartConfig!, keys: message.chartKeys!})}>
+                       <Button variant="secondary" size="sm" className="mt-2" onClick={() => displayChart({data: message.chartData, config: message.chartConfig!, keys: message.chartKeys!})}>
                           View Chart
                         </Button>
                     )}
