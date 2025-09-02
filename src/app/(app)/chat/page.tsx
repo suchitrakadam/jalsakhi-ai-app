@@ -1,0 +1,230 @@
+'use client';
+import { useState, useRef, useEffect, use } from 'react';
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Send, Languages, Bot, User, Sparkles, BarChart2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
+import { translateText } from '@/app/actions';
+import { cn } from '@/lib/utils';
+import WaterChart from '@/components/water-chart';
+import type { ChartConfig } from '@/components/ui/chart';
+import { Skeleton } from '@/components/ui/skeleton';
+
+type Message = {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  chartData?: any;
+  chartConfig?: ChartConfig;
+  chartKeys?: string[];
+};
+
+const languages = [
+  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi'
+];
+
+export default function ChatPage() {
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      id: 'init',
+      role: 'assistant',
+      content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today?",
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [language, setLanguage] = useState('English');
+  const [activeChart, setActiveChart] = useState<{data: any, config: ChartConfig, keys: string[]} | null>(null);
+
+  const { toast } = useToast();
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollAreaRef.current) {
+      scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
+    }
+  }, [messages]);
+  
+  const parseResponseForChart = (text: string) => {
+    const chartRegex = /\[CHART_DATA:(.*?)\]/s;
+    const match = text.match(chartRegex);
+    if (match && match[1]) {
+      try {
+        const chartJson = JSON.parse(match[1]);
+        const cleanedText = text.replace(chartRegex, '').trim();
+        return {
+          text: cleanedText,
+          chart: {
+            data: chartJson.data,
+            config: chartJson.config,
+            keys: chartJson.keys
+          }
+        };
+      } catch (e) {
+        console.error("Failed to parse chart JSON:", e);
+      }
+    }
+    return { text, chart: null };
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim() || isLoading) return;
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: input,
+    };
+    setMessages(prev => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+
+    try {
+      const queryInEnglish = language === 'English' ? input : await translateText(input, 'English');
+
+      const result = await naturalLanguageDataQuery({ query: queryInEnglish });
+      
+      const responseInEnglish = result.response;
+      const finalResponse = language === 'English' ? responseInEnglish : await translateText(responseInEnglish, language);
+
+      const { text: content, chart } = parseResponseForChart(finalResponse);
+
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content,
+        chartData: chart?.data,
+        chartConfig: chart?.config,
+        chartKeys: chart?.keys
+      };
+      
+      setMessages(prev => [...prev, assistantMessage]);
+      if(chart){
+        setActiveChart({ data: chart.data, config: chart.config, keys: chart.keys });
+      }
+    } catch (error) {
+      console.error('Chat error:', error);
+      toast({
+        title: 'An error occurred',
+        description: 'Failed to get a response from the AI. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="h-full grid grid-cols-1 lg:grid-cols-3 gap-6 p-4 sm:p-6 lg:p-8">
+      <Card className="lg:col-span-2 flex flex-col h-[calc(100vh-10rem)] max-h-[1000px]">
+        <CardHeader className="flex flex-row items-center justify-between border-b">
+          <div className="flex items-center gap-2">
+            <Bot className="w-6 h-6" />
+            <h3 className="text-lg font-semibold font-headline">AI Assistant</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <Languages className="w-4 h-4 text-muted-foreground" />
+            <Select value={language} onValueChange={setLanguage}>
+              <SelectTrigger className="w-[120px]">
+                <SelectValue placeholder="Language" />
+              </SelectTrigger>
+              <SelectContent>
+                {languages.map(lang => (
+                  <SelectItem key={lang} value={lang}>{lang}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <ScrollArea className="h-full" ref={scrollAreaRef}>
+            <div className="p-6 space-y-6">
+              {messages.map(message => (
+                <div key={message.id} className={cn('flex items-start gap-4', message.role === 'user' && 'justify-end')}>
+                  {message.role === 'assistant' && (
+                    <Avatar className="w-8 h-8 border">
+                      <AvatarImage src="/placeholder.svg" alt="AI" data-ai-hint="robot face"/>
+                      <AvatarFallback><Bot className="w-4 h-4" /></AvatarFallback>
+                    </Avatar>
+                  )}
+                  <div className={cn('max-w-[75%] rounded-lg p-3 text-sm', 
+                    message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+                    <p className="whitespace-pre-wrap font-body">{message.content}</p>
+                    {message.chartData && (
+                       <Button variant="secondary" size="sm" className="mt-2" onClick={() => setActiveChart({data: message.chartData, config: message.chartConfig!, keys: message.chartKeys!})}>
+                          View Chart
+                        </Button>
+                    )}
+                  </div>
+                  {message.role === 'user' && (
+                    <Avatar className="w-8 h-8 border">
+                      <AvatarImage src="/placeholder.svg" alt="User" data-ai-hint="person portrait" />
+                      <AvatarFallback><User className="w-4 h-4" /></AvatarFallback>
+                    </Avatar>
+                  )}
+                </div>
+              ))}
+               {isLoading && (
+                <div className="flex items-start gap-4">
+                  <Avatar className="w-8 h-8 border">
+                    <AvatarFallback><Bot className="w-4 h-4" /></AvatarFallback>
+                  </Avatar>
+                  <div className="max-w-[75%] rounded-lg p-3 bg-muted">
+                    <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 animate-spin"/>
+                        <p className="text-sm text-muted-foreground">JalSakhi is thinking...</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </CardContent>
+        <CardFooter className="border-t p-4">
+          <form onSubmit={handleSubmit} className="flex w-full items-center space-x-2">
+            <Input
+              id="message"
+              placeholder="Ask about groundwater data..."
+              className="flex-1 text-base"
+              autoComplete="off"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              disabled={isLoading}
+            />
+            <Button type="submit" size="icon" disabled={isLoading}>
+              <Send className="h-4 w-4" />
+              <span className="sr-only">Send</span>
+            </Button>
+          </form>
+        </CardFooter>
+      </Card>
+      <Card className="hidden lg:flex lg:flex-col h-[calc(100vh-10rem)] max-h-[1000px]">
+        <CardHeader className="border-b">
+          <h3 className="text-lg font-semibold font-headline">Data Visualization</h3>
+        </CardHeader>
+        <CardContent className="flex-1 flex items-center justify-center p-6">
+          {activeChart ? (
+            <WaterChart data={activeChart.data} config={activeChart.config} dataKeys={activeChart.keys} />
+          ) : (
+            <div className="text-center text-muted-foreground">
+              <BarChart2 className="w-16 h-16 mx-auto mb-4" />
+              <p>Interactive charts related to your conversation will appear here.</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
