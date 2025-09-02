@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Send, Languages, Bot, User, Sparkles, BarChart2, Mic, Paperclip, File as FileIcon } from 'lucide-react';
+import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
   Select,
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select';
 import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
 import { summarizeDocument } from '@/ai/flows/summarize-document';
-import { translateText } from '@/app/actions';
+import { translateToEnglish, translateResponse } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import WaterChart from '@/components/water-chart';
 import type { ChartConfig } from '@/components/ui/chart';
@@ -135,8 +135,8 @@ export default function ChatPage() {
     return { text, chart: null };
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if ((!input.trim() && !uploadedFile) || isLoading) return;
 
     const userMessage: Message = {
@@ -146,26 +146,32 @@ export default function ChatPage() {
       fileName: uploadedFile?.name,
     };
     setMessages(prev => [...prev, userMessage]);
+    const currentInput = input;
     setInput('');
     setIsLoading(true);
 
     try {
       let result;
+      let queryInEnglish = currentInput;
+
+      if (language !== 'English') {
+        queryInEnglish = await translateToEnglish(currentInput);
+      }
+
       if (uploadedFile && fileDataUri) {
          result = await summarizeDocument({
           documentDataUri: fileDataUri,
-          query: input || `Summarize the attached document: ${uploadedFile.name}`,
+          query: queryInEnglish || `Summarize the attached document: ${uploadedFile.name}`,
         });
         setUploadedFile(null);
         setFileDataUri(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       } else {
-        const queryInEnglish = language === 'English' ? input : await translateText(input, 'English');
         result = await naturalLanguageDataQuery({ query: queryInEnglish });
       }
       
       const responseInEnglish = result.response;
-      const finalResponse = language === 'English' ? responseInEnglish : await translateText(responseInEnglish, language);
+      const finalResponse = await translateResponse(responseInEnglish, language);
 
       const { text: content, chart } = parseResponseForChart(finalResponse);
 
@@ -191,6 +197,13 @@ export default function ChatPage() {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+  
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      handleSubmit();
     }
   };
 
@@ -276,6 +289,7 @@ export default function ChatPage() {
               autoComplete="off"
               value={input}
               onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
               disabled={isLoading || isRecording}
             />
             <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".txt,.pdf,.csv" />
@@ -303,7 +317,7 @@ export default function ChatPage() {
             <WaterChart data={activeChart.data} config={activeChart.config} dataKeys={activeChart.keys} />
           ) : (
              <div className="text-center text-muted-foreground">
-              <BarChart2 className="w-16 h-16 mx-auto mb-4" />
+              <BarChart className="w-16 h-16 mx-auto mb-4" />
               <p>Interactive charts related to your conversation will appear here.</p>
                {uploadedFile && (
                 <div className="mt-4 flex items-center justify-center gap-2 p-3 border rounded-lg bg-muted/50">

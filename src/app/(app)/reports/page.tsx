@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { translateText } from '@/app/actions';
+import { translateToEnglish, translateResponse } from '@/app/actions';
 
 const exampleQueries = [
     'Groundwater levels in northern India for the last decade.',
@@ -52,11 +52,15 @@ export default function ReportsPage() {
     setReport('');
 
     try {
-      const queryInEnglish = language === 'English' ? query : await translateText(query, 'English');
+      let queryInEnglish = query;
+      if (language !== 'English') {
+        queryInEnglish = await translateToEnglish(query);
+      }
+      
       const result = await generateAssessmentReport({ query: queryInEnglish });
       
       const reportInEnglish = result.report;
-      const finalReport = language === 'English' ? reportInEnglish : await translateText(reportInEnglish, language);
+      const finalReport = await translateResponse(reportInEnglish, language);
 
       setReport(finalReport);
     } catch (error) {
@@ -68,6 +72,13 @@ export default function ReportsPage() {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      handleGenerateReport();
     }
   };
 
@@ -103,6 +114,7 @@ export default function ReportsPage() {
             placeholder="e.g., Generate a report on groundwater levels in northern India for the last decade."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
             className="min-h-[120px] text-base"
             disabled={isLoading}
           />
