@@ -10,22 +10,21 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-const isFirebaseEnabled =
-  firebaseConfig.apiKey &&
-  firebaseConfig.projectId &&
-  firebaseConfig.appId;
-
 let app: FirebaseApp;
 let auth: Auth;
 
-if (isFirebaseEnabled) {
+// This function ensures that we initialize the app only once.
+// It is the recommended pattern for Next.js.
+if (firebaseConfig.apiKey) {
   if (!getApps().length) {
     app = initializeApp(firebaseConfig);
   } else {
     app = getApp();
   }
   auth = getAuth(app);
+} else {
+  console.warn("Firebase config not found. Firebase is disabled.");
 }
 
-
-export { app, auth, isFirebaseEnabled };
+// @ts-ignore
+export { app, auth };

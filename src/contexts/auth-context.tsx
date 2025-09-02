@@ -8,7 +8,7 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
-import { auth, isFirebaseEnabled } from '@/lib/firebase';
+import { auth } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Logo } from '@/components/icons';
 
@@ -35,9 +35,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!isFirebaseEnabled) {
+    // If Firebase is not configured, stop loading and do nothing.
+    if (!auth) {
       setLoading(false);
-      // No automatic redirection from here to avoid server/client mismatch
       return;
     }
 
@@ -50,7 +50,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    if (loading) return; // Don't do anything until auth state is confirmed
+    if (loading) return;
+    
+    // If Firebase is disabled, don't redirect.
+    if(!auth) return;
 
     const isAuthPage = pathname === '/login' || pathname === '/signup';
 
@@ -62,20 +65,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [user, loading, pathname, router]);
 
   const login = (email: string, pass: string) => {
-    if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
+    if (!auth) return Promise.reject(new Error("Firebase is not configured."));
     return signInWithEmailAndPassword(auth, email, pass);
   };
 
   const signup = (email: string, pass: string) => {
-     if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
+    if (!auth) return Promise.reject(new Error("Firebase is not configured."));
     return createUserWithEmailAndPassword(auth, email, pass);
   };
 
   const logout = () => {
-     if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
+    if (!auth) return Promise.reject(new Error("Firebase is not configured."));
     return signOut(auth);
   };
-
+  
   if (loading) {
     return (
         <div className="flex h-screen w-full items-center justify-center bg-background">
