@@ -44,6 +44,6 @@ const naturalLanguageDataQueryFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await prompt(input);
-    return output!;
+    return output || { response: "I'm sorry, I couldn't find an answer to that. Can you please try rephrasing your question?" };
   }
 );
