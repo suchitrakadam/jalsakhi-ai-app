@@ -6,7 +6,15 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentReport } from '@/ai/flows/assessment-report-generation';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Bot, FileText, Sparkles } from 'lucide-react';
+import { Bot, FileText, Sparkles, Wand2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+
+const exampleQueries = [
+    'Groundwater levels in northern India for the last decade.',
+    'A summary of water quality in the state of Rajasthan.',
+    'Extraction rates vs. recharge rates in Punjab over the last 5 years.',
+    'Impact of monsoon seasons on groundwater in Kerala.',
+];
 
 export default function ReportsPage() {
   const [query, setQuery] = useState('');
@@ -51,17 +59,25 @@ export default function ReportsPage() {
             <span>AI Assessment Report</span>
           </CardTitle>
           <CardDescription>
-            Describe the information you want to be summarized in a report. For example, "Generate a report on groundwater levels in northern India for the last decade."
+            Describe the information you want to be summarized in a report, or select one of the examples below.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Textarea
-            placeholder="Enter your report query here..."
+            placeholder="e.g., Generate a report on groundwater levels in northern India for the last decade."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="min-h-[120px] text-base"
             disabled={isLoading}
           />
+           <div className="mt-4 flex flex-wrap gap-2">
+              <span className="text-sm font-medium mr-2 self-center">Examples:</span>
+              {exampleQueries.map((ex) => (
+                <Button variant="outline" size="sm" key={ex} onClick={() => setQuery(ex)} disabled={isLoading}>
+                  {ex}
+                </Button>
+              ))}
+            </div>
         </CardContent>
         <CardFooter>
           <Button onClick={handleGenerateReport} disabled={isLoading}>
@@ -72,7 +88,7 @@ export default function ReportsPage() {
               </>
             ) : (
               <>
-                <Sparkles className="mr-2 h-4 w-4" />
+                <Wand2 className="mr-2 h-4 w-4" />
                 Generate Report
               </>
             )}

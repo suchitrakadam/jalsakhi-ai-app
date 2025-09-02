@@ -22,7 +22,7 @@ export type GenerateAssessmentReportInput = z.infer<
 >;
 
 const GenerateAssessmentReportOutputSchema = z.object({
-  report: z.string().describe('The generated summary report.'),
+  report: z.string().describe('The generated summary report in Markdown format.'),
 });
 
 export type GenerateAssessmentReportOutput = z.infer<
@@ -39,14 +39,16 @@ const prompt = ai.definePrompt({
   name: 'assessmentReportGenerationPrompt',
   input: {schema: GenerateAssessmentReportInputSchema},
   output: {schema: GenerateAssessmentReportOutputSchema},
-  prompt: `You are an AI assistant specialized in generating summary reports of groundwater assessment data.
+  prompt: `You are an AI assistant specialized in generating summary reports of groundwater assessment data for India.
 
-  Based on the user's query, create a comprehensive and informative report.
-  The report should include relevant data, insights, and visualizations where applicable.
+  Based on the user's query, create a comprehensive and informative report in Markdown format.
+  
+  The report should be well-structured. Use headings, subheadings, bullet points, and bold text to improve readability.
+  Where applicable, include data-driven insights and suggest potential implications.
+  Begin with a title and a brief introduction summarizing the report's purpose.
 
   User Query: {{{query}}}
-
-  Report:`, // Ensure the LLM returns just the report
+`,
 });
 
 const assessmentReportGenerationFlow = ai.defineFlow(
