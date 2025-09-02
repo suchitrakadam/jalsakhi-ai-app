@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { auth, isFirebaseEnabled } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Logo } from '@/components/icons';
 
 interface AuthContextType {
   user: User | null;
@@ -36,28 +37,29 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     if (!isFirebaseEnabled) {
       setLoading(false);
-      if (!['/login', '/signup'].includes(pathname)) {
-        router.push('/login');
-      }
+      // No automatic redirection from here to avoid server/client mismatch
       return;
     }
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
-      if (!user) {
-        if (!['/login', '/signup'].includes(pathname)) {
-          router.push('/login');
-        }
-      } else {
-         if (['/login', '/signup'].includes(pathname)) {
-          router.push('/chat');
-        }
-      }
     });
 
     return () => unsubscribe();
-  }, [router, pathname]);
+  }, []);
+
+  useEffect(() => {
+    if (loading) return; // Don't do anything until auth state is confirmed
+
+    const isAuthPage = pathname === '/login' || pathname === '/signup';
+
+    if (!user && !isAuthPage) {
+      router.push('/login');
+    } else if (user && isAuthPage) {
+      router.push('/chat');
+    }
+  }, [user, loading, pathname, router]);
 
   const login = (email: string, pass: string) => {
     if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
@@ -76,11 +78,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   if (loading) {
     return (
-        <div className="flex items-center justify-center h-screen">
+        <div className="flex h-screen w-full items-center justify-center bg-background">
             <div className="flex flex-col items-center gap-4">
-                <Skeleton className="h-12 w-12 rounded-full" />
-                <div className="space-y-2">
-                    <Skeleton className="h-4 w-[250px]" />
+                <Logo className="w-12 h-12 text-primary animate-pulse" />
+                <div className="flex flex-col items-center gap-2">
+                    <Skeleton className="h-4 w-[150px]" />
                     <Skeleton className="h-4 w-[200px]" />
                 </div>
             </div>
