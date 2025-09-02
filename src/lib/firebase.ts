@@ -17,15 +17,11 @@ let app: FirebaseApp;
 let auth: Auth;
 
 if (isFirebaseEnabled) {
-  if (!getApps().length) {
-    app = initializeApp(firebaseConfig);
-  } else {
-    app = getApp();
-  }
+  // Initialize Firebase
+  app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
   auth = getAuth(app);
 } else {
-  // Provide mock instances if Firebase is not enabled
-  // This helps prevent errors during build or in environments without Firebase keys
+  // Provide mock instances if Firebase is not enabled to avoid build errors
   app = {} as FirebaseApp;
   auth = {} as Auth;
 }
