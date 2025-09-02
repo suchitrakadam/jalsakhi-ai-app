@@ -1,13 +1,15 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentReport } from '@/ai/flows/assessment-report-generation';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Bot, FileText, Sparkles, Wand2, Languages, Download } from 'lucide-react';
+import { Bot, FileText, Sparkles, Wand2, Download } from 'lucide-react';
 import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 const exampleQueries = [
     'Groundwater levels in northern India for the last decade.',
@@ -33,6 +35,7 @@ export default function ReportsPage() {
   const [report, setReport] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const reportRef = useRef<HTMLDivElement>(null);
 
   const handleGenerateReport = async () => {
     if (!query.trim()) {
@@ -51,14 +54,18 @@ export default function ReportsPage() {
       let queryInEnglish = query;
       const detectedLang = await detectLanguage(query);
 
-      if (detectedLang !== 'English') {
+      if (detectedLang !== 'English' && detectedLang) {
         queryInEnglish = await translateToEnglish(query);
       }
       
       const result = await generateAssessmentReport({ query: queryInEnglish });
       
       const reportInEnglish = result.report;
-      const finalReport = await translateResponse(reportInEnglish, detectedLang);
+      let finalReport = reportInEnglish;
+
+      if (detectedLang !== 'English' && detectedLang) {
+        finalReport = await translateResponse(reportInEnglish, detectedLang);
+      }
 
       setReport(finalReport);
 
@@ -68,7 +75,7 @@ export default function ReportsPage() {
         query,
         report: finalReport,
         timestamp: new Date().toISOString(),
-        language: detectedLang,
+        language: detectedLang || 'English',
       };
 
       const history: ReportHistoryItem[] = JSON.parse(localStorage.getItem('reportHistory') || '[]');
@@ -88,17 +95,41 @@ export default function ReportsPage() {
   };
   
   const handleDownloadReport = () => {
-    if (!report) return;
+    if (!report || !reportRef.current) {
+        toast({ title: 'No report to download', description: 'Please generate a report first.', variant: 'destructive' });
+        return;
+    };
 
-    const blob = new Blob([report], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `report-${Date.now()}.md`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const input = reportRef.current;
+    
+    html2canvas(input, { scale: 2 }).then((canvas) => {
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF('p', 'px', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        
+        const canvasWidth = canvas.width;
+        const canvasHeight = canvas.height;
+        
+        const ratio = canvasWidth / canvasHeight;
+        const widthInPdf = pdfWidth;
+        const heightInPdf = widthInPdf / ratio;
+        
+        let heightLeft = heightInPdf;
+        let position = 0;
+
+        pdf.addImage(imgData, 'PNG', 0, position, widthInPdf, heightInPdf);
+        heightLeft -= pdfHeight;
+
+        while (heightLeft > 0) {
+            position = -heightLeft;
+            pdf.addPage();
+            pdf.addImage(imgData, 'PNG', 0, position, widthInPdf, heightInPdf);
+            heightLeft -= pdfHeight;
+        }
+        
+        pdf.save(`report-${Date.now()}.pdf`);
+    });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -117,10 +148,6 @@ export default function ReportsPage() {
               <FileText className="w-6 h-6" />
               <span>AI Assessment Report</span>
             </CardTitle>
-            <div className="flex items-center gap-2">
-              <Languages className="w-5 h-5 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Auto-detect Language</span>
-            </div>
           </div>
           <CardDescription>
             Ask any question about INGRES data to generate a detailed report, or select one of the examples below. The report will be generated in the language you ask in.
@@ -172,7 +199,7 @@ export default function ReportsPage() {
               {report && !isLoading && (
                 <Button variant="outline" size="sm" onClick={handleDownloadReport}>
                   <Download className="mr-2 h-4 w-4" />
-                  Download
+                  Download PDF
                 </Button>
               )}
             </div>
@@ -188,7 +215,7 @@ export default function ReportsPage() {
                 <Skeleton className="h-4 w-5/6" />
               </div>
             ) : (
-              <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap font-body">
+              <div ref={reportRef} className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap font-body bg-card text-card-foreground p-4">
                 {report}
               </div>
             )}
