@@ -7,14 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentReport } from '@/ai/flows/assessment-report-generation';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Bot, FileText, Sparkles, Wand2, Languages } from 'lucide-react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { translateToEnglish, translateResponse } from '@/app/actions';
+import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
 
 const exampleQueries = [
     'Groundwater levels in northern India for the last decade.',
@@ -27,15 +20,10 @@ const exampleQueries = [
     'Future trends for groundwater resources in India by 2030.',
 ];
 
-const languages = [
-  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Kannada'
-];
-
 export default function ReportsPage() {
   const [query, setQuery] = useState('');
   const [report, setReport] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [language, setLanguage] = useState('English');
   const { toast } = useToast();
 
   const handleGenerateReport = async () => {
@@ -53,14 +41,16 @@ export default function ReportsPage() {
 
     try {
       let queryInEnglish = query;
-      if (language !== 'English') {
+      const detectedLang = await detectLanguage(query);
+
+      if (detectedLang !== 'English') {
         queryInEnglish = await translateToEnglish(query);
       }
       
       const result = await generateAssessmentReport({ query: queryInEnglish });
       
       const reportInEnglish = result.report;
-      const finalReport = await translateResponse(reportInEnglish, language);
+      const finalReport = await translateResponse(reportInEnglish, detectedLang);
 
       setReport(finalReport);
     } catch (error) {
@@ -92,21 +82,12 @@ export default function ReportsPage() {
               <span>AI Assessment Report</span>
             </CardTitle>
             <div className="flex items-center gap-2">
-              <Languages className="w-4 h-4 text-muted-foreground" />
-              <Select value={language} onValueChange={setLanguage} disabled={isLoading}>
-                <SelectTrigger className="w-[120px]">
-                  <SelectValue placeholder="Language" />
-                </SelectTrigger>
-                <SelectContent>
-                  {languages.map(lang => (
-                    <SelectItem key={lang} value={lang}>{lang}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Languages className="w-5 h-5 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">Auto-detect Language</span>
             </div>
           </div>
           <CardDescription>
-            Ask any question about INGRES data to generate a detailed report, or select one of the examples below. The report will be generated in your selected language.
+            Ask any question about INGRES data to generate a detailed report, or select one of the examples below. The report will be generated in the language you ask in.
           </CardDescription>
         </CardHeader>
         <CardContent>

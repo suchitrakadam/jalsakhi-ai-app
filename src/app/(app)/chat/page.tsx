@@ -7,16 +7,9 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
 import { summarizeDocument } from '@/ai/flows/summarize-document';
-import { translateToEnglish, translateResponse } from '@/app/actions';
+import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import WaterChart from '@/components/water-chart';
 import type { ChartConfig } from '@/components/ui/chart';
@@ -32,10 +25,6 @@ type Message = {
   fileName?: string;
 };
 
-const languages = [
-  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Kannada'
-];
-
 export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -46,7 +35,6 @@ export default function ChatPage() {
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [language, setLanguage] = useState('English');
   const [activeChart, setActiveChart] = useState<{data: any, config: ChartConfig, keys: string[]} | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
@@ -153,8 +141,13 @@ export default function ChatPage() {
     try {
       let result;
       let queryInEnglish = currentInput;
+      let detectedLang = 'English';
+      
+      if(currentInput.trim()){
+        detectedLang = await detectLanguage(currentInput);
+      }
 
-      if (language !== 'English') {
+      if (detectedLang !== 'English') {
         queryInEnglish = await translateToEnglish(currentInput);
       }
 
@@ -171,7 +164,7 @@ export default function ChatPage() {
       }
       
       const responseInEnglish = result.response;
-      const finalResponse = await translateResponse(responseInEnglish, language);
+      const finalResponse = await translateResponse(responseInEnglish, detectedLang);
 
       const { text: content, chart } = parseResponseForChart(finalResponse);
 
@@ -216,17 +209,8 @@ export default function ChatPage() {
             <h3 className="text-lg font-semibold font-headline">AI Assistant</h3>
           </div>
           <div className="flex items-center gap-2">
-            <Languages className="w-4 h-4 text-muted-foreground" />
-            <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger className="w-[120px]">
-                <SelectValue placeholder="Language" />
-              </SelectTrigger>
-              <SelectContent>
-                {languages.map(lang => (
-                  <SelectItem key={lang} value={lang}>{lang}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Languages className="w-5 h-5 text-muted-foreground" />
+            <span className="text-sm text-muted-foreground">Auto-detect</span>
           </div>
         </CardHeader>
         <CardContent className="flex-1 overflow-hidden p-0">
