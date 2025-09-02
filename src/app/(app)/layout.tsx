@@ -107,7 +107,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             <Avatar className="w-8 h-8">
                                 <AvatarFallback>{getInitials(user.email)}</AvatarFallback>
                             </Avatar>
-                            <span className="text-sm font-medium truncate">{user.email}</span>
                         </div>
                         <Button variant="ghost" size="icon" onClick={logout}>
                             <LogOut />
