@@ -1,6 +1,3 @@
-import { redirect } from 'next/navigation';
+import AppRootPage from '@/app/(app)/page';
 
-export default function RootPage() {
-  redirect('/chat');
-  return null;
-}
+export default AppRootPage;
