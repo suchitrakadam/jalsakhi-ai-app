@@ -1,5 +1,6 @@
 'use client';
-
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -13,13 +14,29 @@ import {
   SidebarFooter,
 } from '@/components/ui/sidebar';
 import { Logo } from '@/components/icons';
-import { MessageCircle, FileText, BarChart2, Github, History } from 'lucide-react';
+import { MessageCircle, FileText, BarChart2, History, LogOut, Github } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/auth-context';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  useEffect(() => {
+    if (isClient && !loading && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, router, isClient]);
 
   const getPageTitle = () => {
     if (pathname.startsWith('/chat')) return 'Chat';
@@ -29,6 +46,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/report-history')) return 'Report History';
     return 'JalSakhi AI';
   };
+  
+  const handleLogout = async () => {
+    await logout();
+    router.push('/login');
+  };
+
+  if (loading || !user) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="flex flex-col items-center gap-4">
+            <Logo className="w-12 h-12 text-primary animate-pulse" />
+            <p className="text-lg font-semibold">Loading JalSakhi AI...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -83,13 +116,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarContent>
-        <SidebarFooter className='p-4'>
-          <Button variant="outline" asChild>
-            <a href="https://github.com/FirebaseExtended/ai-apps" target="_blank" rel="noopener noreferrer">
-              <Github />
-              <span>View on GitHub</span>
-            </a>
-          </Button>
+        <SidebarFooter className='p-4 flex flex-col gap-4'>
+            <div className="border-t border-sidebar-border pt-4 flex flex-col gap-2">
+                <div className="flex items-center gap-3 px-2">
+                    <Avatar className="h-9 w-9">
+                        <AvatarFallback className="bg-sidebar-accent text-sidebar-accent-foreground">
+                            {user.email ? user.email[0].toUpperCase() : 'U'}
+                        </AvatarFallback>
+                    </Avatar>
+                    <div className="flex flex-col overflow-hidden">
+                        <span className="text-sm font-medium text-sidebar-foreground truncate">
+                            {user.email}
+                        </span>
+                        <Button variant="link" size="sm" className="h-auto p-0 justify-start text-sidebar-foreground/70 hover:text-sidebar-primary" onClick={handleLogout}>
+                            <LogOut className="mr-1 h-3 w-3" />
+                            Sign out
+                        </Button>
+                    </div>
+                </div>
+            </div>
+            <Button variant="outline" asChild>
+                <a href="https://github.com/FirebaseExtended/ai-apps" target="_blank" rel="noopener noreferrer">
+                    <Github />
+                    <span>View on GitHub</span>
+                </a>
+            </Button>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>

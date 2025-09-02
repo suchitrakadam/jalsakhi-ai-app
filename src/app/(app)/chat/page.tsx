@@ -1,14 +1,16 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon, Square } from 'lucide-react';
+import { Send, Languages, Bot, User, Sparkles, BarChart, Mic, Paperclip, File as FileIcon, Square, ImageIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { naturalLanguageDataQuery } from '@/ai/flows/natural-language-data-query';
 import { summarizeDocument } from '@/ai/flows/summarize-document';
+import { generateImage } from '@/ai/flows/image-generation';
 import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import WaterChart from '@/components/water-chart';
@@ -24,6 +26,7 @@ type Message = {
   chartKeys?: string[];
   fileName?: string;
   timestamp?: string;
+  imageUrl?: string;
 };
 
 type Conversation = {
@@ -43,6 +46,8 @@ export default function ChatPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [fileDataUri, setFileDataUri] = useState<string | null>(null);
+  const [isImageGenMode, setIsImageGenMode] = useState(false);
+
 
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -135,6 +140,7 @@ export default function ChatPage() {
       };
       reader.readAsDataURL(file);
       toast({ title: 'File selected', description: `${file.name} is ready to be analyzed.`});
+      setIsImageGenMode(false);
     }
   };
 
@@ -189,60 +195,73 @@ export default function ChatPage() {
     setIsLoading(true);
 
     try {
-      let result;
-      let queryInEnglish = currentInput;
-      let detectedLang = 'English';
-      
-      if(currentInput.trim()){
-        detectedLang = await detectLanguage(currentInput);
-      }
-
-      if (detectedLang !== 'English' && currentInput.trim()) {
-        queryInEnglish = await translateToEnglish(currentInput);
-      }
-
-      if (uploadedFile && fileDataUri) {
-         result = await summarizeDocument({
-          documentDataUri: fileDataUri,
-          query: queryInEnglish || `Summarize the attached document: ${uploadedFile.name}`,
-        });
-        setUploadedFile(null);
-        setFileDataUri(null);
-        if (fileInputRef.current) fileInputRef.current.value = "";
-      } else {
-        result = await naturalLanguageDataQuery({ query: queryInEnglish });
-      }
-      
-      if (abortControllerRef.current?.signal.aborted) return;
-
-      const responseInEnglish = result.response;
-      let finalResponse = responseInEnglish;
-      if (detectedLang !== 'English') {
-        finalResponse = await translateResponse(responseInEnglish, detectedLang);
-      }
-       if (abortControllerRef.current?.signal.aborted) return;
-
-
-      const { text: content, chart } = parseResponseForChart(finalResponse);
-
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content,
-        chartData: chart?.data,
-        chartConfig: chart?.config,
-        chartKeys: chart?.keys,
-        timestamp: new Date().toISOString(),
-      };
-      
-      setMessages(prev => [...prev, assistantMessage]);
-      
-      const chartPayload = chart ? { data: chart.data, config: chart.config, keys: chart.keys } : null;
-      if(chartPayload){
-        setActiveChart(chartPayload);
-        localStorage.setItem('activeChartData', JSON.stringify(chartPayload));
-      }
-
+        if (isImageGenMode) {
+            const result = await generateImage({ prompt: currentInput });
+            if (abortControllerRef.current?.signal.aborted) return;
+            const assistantMessage: Message = {
+                id: (Date.now() + 1).toString(),
+                role: 'assistant',
+                content: `Here is the generated image for: "${currentInput}"`,
+                imageUrl: result.imageUrl,
+                timestamp: new Date().toISOString(),
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+            setIsImageGenMode(false);
+        } else {
+            let result;
+            let queryInEnglish = currentInput;
+            let detectedLang = 'English';
+            
+            if(currentInput.trim()){
+                detectedLang = await detectLanguage(currentInput);
+            }
+        
+            if (detectedLang !== 'English' && currentInput.trim()) {
+                queryInEnglish = await translateToEnglish(currentInput);
+            }
+        
+            if (uploadedFile && fileDataUri) {
+                result = await summarizeDocument({
+                documentDataUri: fileDataUri,
+                query: queryInEnglish || `Summarize the attached document: ${uploadedFile.name}`,
+                });
+                setUploadedFile(null);
+                setFileDataUri(null);
+                if (fileInputRef.current) fileInputRef.current.value = "";
+            } else {
+                result = await naturalLanguageDataQuery({ query: queryInEnglish });
+            }
+            
+            if (abortControllerRef.current?.signal.aborted) return;
+        
+            const responseInEnglish = result.response;
+            let finalResponse = responseInEnglish;
+            if (detectedLang !== 'English') {
+                finalResponse = await translateResponse(responseInEnglish, detectedLang);
+            }
+            if (abortControllerRef.current?.signal.aborted) return;
+        
+        
+            const { text: content, chart } = parseResponseForChart(finalResponse);
+        
+            const assistantMessage: Message = {
+                id: (Date.now() + 1).toString(),
+                role: 'assistant',
+                content,
+                chartData: chart?.data,
+                chartConfig: chart?.config,
+                chartKeys: chart?.keys,
+                timestamp: new Date().toISOString(),
+            };
+            
+            setMessages(prev => [...prev, assistantMessage]);
+            
+            const chartPayload = chart ? { data: chart.data, config: chart.config, keys: chart.keys } : null;
+            if(chartPayload){
+                setActiveChart(chartPayload);
+                localStorage.setItem('activeChartData', JSON.stringify(chartPayload));
+            }
+        }
     } catch (error: any) {
       if (error.name === 'AbortError') {
         console.log('Request aborted by user.');
@@ -273,6 +292,18 @@ export default function ChatPage() {
       handleSubmit();
     }
   };
+  
+  const toggleImageGenMode = () => {
+    setIsImageGenMode(!isImageGenMode);
+    setUploadedFile(null);
+    setFileDataUri(null);
+  }
+
+  const getPlaceholderText = () => {
+    if (isRecording) return "Listening...";
+    if (isImageGenMode) return "Describe the image you want to generate...";
+    return "Ask about data or upload a file...";
+  }
 
   return (
     <div className="h-full grid grid-cols-1 lg:grid-cols-3 gap-6 p-4 sm:p-6 lg:p-8">
@@ -281,10 +312,6 @@ export default function ChatPage() {
           <div className="flex items-center gap-2">
             <Bot className="w-6 h-6" />
             <h3 className="text-lg font-semibold font-headline">AI Assistant</h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <Languages className="w-5 h-5 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">Auto-detect</span>
           </div>
         </CardHeader>
         <CardContent className="flex-1 overflow-hidden p-0">
@@ -308,6 +335,11 @@ export default function ChatPage() {
                       </div>
                     )}
                     <p className="whitespace-pre-wrap font-body">{message.content}</p>
+                    {message.imageUrl && (
+                        <div className="mt-2 relative aspect-square">
+                            <Image src={message.imageUrl} alt="Generated image" fill className="rounded-md object-cover" />
+                        </div>
+                    )}
                     {message.chartData && (
                        <Button variant="secondary" size="sm" className="mt-2" onClick={() => displayChart({data: message.chartData, config: message.chartConfig!, keys: message.chartKeys!})}>
                           View Chart
@@ -342,7 +374,7 @@ export default function ChatPage() {
           <form onSubmit={handleSubmit} className="flex w-full items-center space-x-2">
             <Input
               id="message"
-              placeholder={isRecording ? "Listening..." : "Ask about data or upload a file..."}
+              placeholder={getPlaceholderText()}
               className="flex-1 text-base"
               autoComplete="off"
               value={input}
@@ -351,9 +383,13 @@ export default function ChatPage() {
               disabled={isLoading || isRecording}
             />
             <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".txt,.pdf,.csv" />
-            <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
+            <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading || isImageGenMode}>
               <Paperclip className="h-4 w-4" />
               <span className="sr-only">Attach file</span>
+            </Button>
+            <Button type="button" size="icon" variant={isImageGenMode ? "secondary" : "ghost"} onClick={toggleImageGenMode} disabled={isLoading}>
+                <ImageIcon className="h-4 w-4" />
+                <span className="sr-only">Generate Image</span>
             </Button>
             <Button type="button" size="icon" variant={isRecording ? "destructive" : "ghost"} onClick={handleToggleRecording} disabled={isLoading}>
               <Mic className="h-4 w-4" />
@@ -404,5 +440,3 @@ declare global {
     webkitSpeechRecognition: any;
   }
 }
-
-    
