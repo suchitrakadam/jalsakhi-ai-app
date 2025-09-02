@@ -73,9 +73,9 @@ export default function ChatHistoryPage() {
             </CardTitle>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm" disabled={history.length === 0}>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Clear All
+                <Button variant="destructive" size="sm" disabled={history.length === 0} className="h-8 px-2">
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  Clear
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
