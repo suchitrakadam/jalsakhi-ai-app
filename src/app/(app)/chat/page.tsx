@@ -16,6 +16,9 @@ import { cn } from '@/lib/utils';
 import WaterChart from '@/components/water-chart';
 import type { ChartConfig } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
+import { db } from '@/lib/firebase';
+import { collection, addDoc, query, orderBy, onSnapshot } from 'firebase/firestore';
+
 
 type Message = {
   id: string;
@@ -58,14 +61,35 @@ export default function ChatPage() {
 
   useEffect(() => {
     const newConversationId = `conversation_${Date.now()}`;
-    const initialMessage: Message = {
-      id: 'init',
-      role: 'assistant',
-      content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today?",
-      timestamp: new Date().toISOString(),
-    };
-    setMessages([initialMessage]);
     setCurrentConversationId(newConversationId);
+
+    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const dbMessages: Message[] = [];
+       querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        dbMessages.push({
+          id: doc.id,
+          role: data.role,
+          content: data.content,
+          timestamp: data.timestamp?.toDate()?.toISOString(),
+        });
+      });
+      
+      if (dbMessages.length === 0) {
+        const initialMessage: Message = {
+          id: 'init',
+          role: 'assistant',
+          content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today? Your messages will be stored in Firestore.",
+          timestamp: new Date().toISOString(),
+        };
+        setMessages([initialMessage]);
+      } else {
+        setMessages(dbMessages);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -73,24 +97,6 @@ export default function ChatPage() {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
-
-  useEffect(() => {
-    if (messages.length > 1 && currentConversationId) {
-      const conversation: Conversation = {
-        id: currentConversationId,
-        title: messages.find(m => m.role === 'user')?.content.substring(0, 40) || 'New Chat',
-        messages: messages,
-      };
-      const allConversations: Conversation[] = JSON.parse(localStorage.getItem('chatHistory') || '[]');
-      const existingIndex = allConversations.findIndex(c => c.id === currentConversationId);
-      if (existingIndex > -1) {
-        allConversations[existingIndex] = conversation;
-      } else {
-        allConversations.unshift(conversation);
-      }
-      localStorage.setItem('chatHistory', JSON.stringify(allConversations));
-    }
-  }, [messages, currentConversationId]);
 
 
   useEffect(() => {
@@ -182,14 +188,15 @@ export default function ChatPage() {
 
     abortControllerRef.current = new AbortController();
 
-    const userMessage: Message = {
-      id: Date.now().toString(),
+    const userMessageContent = input;
+    const userMessageTimestamp = new Date();
+    
+    await addDoc(collection(db, "chats"), {
       role: 'user',
-      content: input,
-      fileName: uploadedFile?.name,
-      timestamp: new Date().toISOString(),
-    };
-    setMessages(prev => [...prev, userMessage]);
+      content: userMessageContent,
+      timestamp: userMessageTimestamp
+    });
+
     const currentInput = input;
     setInput('');
     setIsLoading(true);
@@ -198,14 +205,14 @@ export default function ChatPage() {
         if (isImageGenMode) {
             const result = await generateImage({ prompt: currentInput });
             if (abortControllerRef.current?.signal.aborted) return;
-            const assistantMessage: Message = {
-                id: (Date.now() + 1).toString(),
-                role: 'assistant',
-                content: `Here is the generated image for: "${currentInput}"`,
-                imageUrl: result.imageUrl,
-                timestamp: new Date().toISOString(),
-            };
-            setMessages(prev => [...prev, assistantMessage]);
+            const assistantMessageContent = `Here is the generated image for: "${currentInput}"`;
+            const assistantMessageTimestamp = new Date();
+            await addDoc(collection(db, "chats"), {
+              role: 'assistant',
+              content: assistantMessageContent,
+              imageUrl: result.imageUrl,
+              timestamp: assistantMessageTimestamp
+            });
             setIsImageGenMode(false);
         } else {
             let result;
@@ -243,19 +250,17 @@ export default function ChatPage() {
         
         
             const { text: content, chart } = parseResponseForChart(finalResponse);
-        
-            const assistantMessage: Message = {
-                id: (Date.now() + 1).toString(),
-                role: 'assistant',
-                content,
-                chartData: chart?.data,
-                chartConfig: chart?.config,
-                chartKeys: chart?.keys,
-                timestamp: new Date().toISOString(),
-            };
             
-            setMessages(prev => [...prev, assistantMessage]);
-            
+            const assistantMessageTimestamp = new Date();
+            await addDoc(collection(db, "chats"), {
+              role: 'assistant',
+              content,
+              chartData: chart?.data,
+              chartConfig: chart?.config,
+              chartKeys: chart?.keys,
+              timestamp: assistantMessageTimestamp
+            });
+
             const chartPayload = chart ? { data: chart.data, config: chart.config, keys: chart.keys } : null;
             if(chartPayload){
                 setActiveChart(chartPayload);

@@ -42,23 +42,19 @@ export default function ChatHistoryPage() {
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
 
   useEffect(() => {
-    const storedHistory = JSON.parse(localStorage.getItem('chatHistory') || '[]');
-    setHistory(storedHistory);
+    // This component is now for display purposes and doesn't fetch from localStorage.
+    // The main chat page handles Firestore.
   }, []);
 
   const clearHistory = () => {
-    localStorage.removeItem('chatHistory');
-    setHistory([]);
-    setSelectedConversation(null);
+    // This would need to be implemented to clear Firestore data,
+    // which is a destructive action and should be handled with care.
+    console.log("Clearing history from Firestore is not implemented in this example.");
   };
   
   const deleteConversation = (conversationId: string) => {
-    const updatedHistory = history.filter(c => c.id !== conversationId);
-    setHistory(updatedHistory);
-    localStorage.setItem('chatHistory', JSON.stringify(updatedHistory));
-    if (selectedConversation?.id === conversationId) {
-        setSelectedConversation(null);
-    }
+     // This would need to be implemented to delete from Firestore.
+    console.log(`Deleting conversation ${conversationId} from Firestore is not implemented.`);
   }
 
 
@@ -73,7 +69,7 @@ export default function ChatHistoryPage() {
             </CardTitle>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm" disabled={history.length === 0} className="h-8 px-2">
+                <Button variant="destructive" size="sm" disabled={true} className="h-8 px-2">
                   <Trash2 className="w-4 h-4 mr-1" />
                   Clear
                 </Button>
@@ -82,7 +78,7 @@ export default function ChatHistoryPage() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This action cannot be undone. This will permanently delete all your chat history.
+                    This action cannot be undone. This will permanently delete all your chat history from Firestore.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -93,42 +89,7 @@ export default function ChatHistoryPage() {
             </AlertDialog>
           </CardHeader>
           <CardContent>
-            {history.length > 0 ? (
-              <ul className="space-y-2">
-                {history.map(convo => (
-                  <li key={convo.id} className="flex items-center justify-between gap-2">
-                     <Button
-                      variant={selectedConversation?.id === convo.id ? 'secondary' : 'ghost'}
-                      className="w-full justify-start truncate"
-                      onClick={() => setSelectedConversation(convo)}
-                    >
-                      <span className="truncate">{convo.title}</span>
-                    </Button>
-                     <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" className="shrink-0">
-                                <Trash2 className="w-4 h-4 text-destructive" />
-                            </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                            <AlertDialogHeader>
-                            <AlertDialogTitle>Delete Conversation?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                This will permanently delete this chat conversation.
-                            </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => deleteConversation(convo.id)}>Delete</AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-muted-foreground text-sm">No chat history found.</p>
-            )}
+            <p className="text-muted-foreground text-sm">Chat history is now stored in Firestore and this view is for demonstration.</p>
           </CardContent>
         </Card>
       </div>
@@ -173,7 +134,7 @@ export default function ChatHistoryPage() {
             ) : (
               <div className="text-center text-muted-foreground flex flex-col items-center justify-center h-64">
                 <History className="w-16 h-16 mb-4" />
-                <p>Select a conversation from the left to view its details.</p>
+                <p>Chat history is now managed via Firestore. This page is a placeholder.</p>
               </div>
             )}
           </CardContent>
