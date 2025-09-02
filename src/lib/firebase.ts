@@ -1,10 +1,7 @@
-// Import the functions you need from the SDKs you need
+
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
 
-// Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -14,17 +11,24 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 };
 
+export const isFirebaseEnabled = !!firebaseConfig.apiKey && !!firebaseConfig.projectId;
 
-// Initialize Firebase
 let app: FirebaseApp;
-if (firebaseConfig.apiKey) {
-  app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+let auth: Auth;
+
+if (isFirebaseEnabled) {
+  if (!getApps().length) {
+    app = initializeApp(firebaseConfig);
+  } else {
+    app = getApp();
+  }
+  auth = getAuth(app);
 } else {
-    console.warn("Firebase config not found, Firebase features will be disabled.");
-    // Create a dummy app to avoid breaking the app during build
-    app = getApps().length ? getApp() : initializeApp({});
+  // Provide mock instances if Firebase is not enabled
+  // This helps prevent errors during build or in environments without Firebase keys
+  app = {} as FirebaseApp;
+  auth = {} as Auth;
 }
 
-const auth: Auth | null = firebaseConfig.apiKey ? getAuth(app) : null;
 
 export { app, auth };

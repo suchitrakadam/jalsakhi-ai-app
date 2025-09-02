@@ -1,7 +1,8 @@
+
 'use client';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, isFirebaseEnabled } from '@/lib/firebase';
 
 interface AuthContextType {
   user: User | null;
@@ -24,8 +25,11 @@ export const AuthProvider = ({ children }: {children: React.ReactNode}) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!auth) {
+    if (!isFirebaseEnabled) {
         setLoading(false);
+        // Set a mock user if you want to test UI without real auth
+        // setUser({ email: 'test@example.com' } as User); 
+        console.warn("Firebase is not configured. Authentication is disabled.");
         return;
     }
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -37,19 +41,19 @@ export const AuthProvider = ({ children }: {children: React.ReactNode}) => {
   }, []);
   
   const login = (email: string, pass: string) => {
-    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
+    if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
     return signInWithEmailAndPassword(auth, email, pass);
   };
   
   const signup = (email: string, pass: string) => {
-    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
+    if (!isFirebaseEnabled) return Promise.reject(new Error("Firebase is not configured. Please check your environment variables."));
     return createUserWithEmailAndPassword(auth, email, pass);
   };
 
   const logout = async () => {
-    if (!auth) return;
-    setUser(null);
+    if (!isFirebaseEnabled) return;
     await signOut(auth);
+    setUser(null);
   };
   
   return (
