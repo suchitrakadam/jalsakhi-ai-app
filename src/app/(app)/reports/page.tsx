@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentReport } from '@/ai/flows/assessment-report-generation';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Bot, FileText, Sparkles, Wand2, Languages } from 'lucide-react';
+import { Bot, FileText, Sparkles, Wand2, Languages, Download } from 'lucide-react';
 import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
 
 const exampleQueries = [
@@ -86,6 +86,20 @@ export default function ReportsPage() {
       setIsLoading(false);
     }
   };
+  
+  const handleDownloadReport = () => {
+    if (!report) return;
+
+    const blob = new Blob([report], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `report-${Date.now()}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -150,10 +164,18 @@ export default function ReportsPage() {
       {(isLoading || report) && (
         <Card className="flex-1">
           <CardHeader>
-            <CardTitle className="font-headline flex items-center gap-2">
-              <Bot className="w-6 h-6" />
-              <span>Generated Report</span>
-            </CardTitle>
+             <div className="flex items-center justify-between">
+              <CardTitle className="font-headline flex items-center gap-2">
+                <Bot className="w-6 h-6" />
+                <span>Generated Report</span>
+              </CardTitle>
+              {report && !isLoading && (
+                <Button variant="outline" size="sm" onClick={handleDownloadReport}>
+                  <Download className="mr-2 h-4 w-4" />
+                  Download
+                </Button>
+              )}
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
