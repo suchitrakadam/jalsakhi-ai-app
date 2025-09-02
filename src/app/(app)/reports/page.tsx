@@ -6,8 +6,15 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentReport } from '@/ai/flows/assessment-report-generation';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Bot, FileText, Sparkles, Wand2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Bot, FileText, Sparkles, Wand2, Languages } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { translateText } from '@/app/actions';
 
 const exampleQueries = [
     'Groundwater levels in northern India for the last decade.',
@@ -20,10 +27,15 @@ const exampleQueries = [
     'Future trends for groundwater resources in India by 2030.',
 ];
 
+const languages = [
+  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Kannada'
+];
+
 export default function ReportsPage() {
   const [query, setQuery] = useState('');
   const [report, setReport] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [language, setLanguage] = useState('English');
   const { toast } = useToast();
 
   const handleGenerateReport = async () => {
@@ -40,8 +52,13 @@ export default function ReportsPage() {
     setReport('');
 
     try {
-      const result = await generateAssessmentReport({ query });
-      setReport(result.report);
+      const queryInEnglish = language === 'English' ? query : await translateText(query, 'English');
+      const result = await generateAssessmentReport({ query: queryInEnglish });
+      
+      const reportInEnglish = result.report;
+      const finalReport = language === 'English' ? reportInEnglish : await translateText(reportInEnglish, language);
+
+      setReport(finalReport);
     } catch (error) {
       console.error('Error generating report:', error);
       toast({
@@ -58,12 +75,27 @@ export default function ReportsPage() {
     <div className="p-4 sm:p-6 lg:p-8 h-full flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle className="font-headline flex items-center gap-2">
-            <FileText className="w-6 h-6" />
-            <span>AI Assessment Report</span>
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="font-headline flex items-center gap-2">
+              <FileText className="w-6 h-6" />
+              <span>AI Assessment Report</span>
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              <Languages className="w-4 h-4 text-muted-foreground" />
+              <Select value={language} onValueChange={setLanguage} disabled={isLoading}>
+                <SelectTrigger className="w-[120px]">
+                  <SelectValue placeholder="Language" />
+                </SelectTrigger>
+                <SelectContent>
+                  {languages.map(lang => (
+                    <SelectItem key={lang} value={lang}>{lang}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           <CardDescription>
-            Describe the information you want to be summarized in a report, or select one of the examples below.
+            Ask any question about INGRES data to generate a detailed report, or select one of the examples below. The report will be generated in your selected language.
           </CardDescription>
         </CardHeader>
         <CardContent>
