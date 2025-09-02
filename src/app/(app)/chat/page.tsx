@@ -33,7 +33,7 @@ type Message = {
 };
 
 const languages = [
-  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi'
+  'English', 'Hindi', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Kannada'
 ];
 
 export default function ChatPage() {
