@@ -23,7 +23,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, DocumentData, Timestamp } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, DocumentData, Timestamp, getDocs, writeBatch } from 'firebase/firestore';
 
 
 type Message = {
@@ -83,11 +83,25 @@ export default function ChatHistoryPage() {
       setConversations(conversationsArray);
       if (conversationsArray.length > 0 && !selectedConversation) {
         setSelectedConversation(conversationsArray[0]);
+      } else if (conversationsArray.length === 0) {
+        setSelectedConversation(null);
       }
     });
 
     return () => unsubscribe();
   }, [selectedConversation]);
+  
+  const handleClearHistory = async () => {
+    const q = query(collection(db, "chats"));
+    const querySnapshot = await getDocs(q);
+    const batch = writeBatch(db);
+    querySnapshot.forEach((doc) => {
+      batch.delete(doc.ref);
+    });
+    await batch.commit();
+    setConversations([]);
+    setSelectedConversation(null);
+  };
 
 
   return (
@@ -99,6 +113,25 @@ export default function ChatHistoryPage() {
               <History className="w-6 h-6" />
               <span>Conversations</span>
             </CardTitle>
+             <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" size="sm" disabled={conversations.length === 0}>
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This action cannot be undone. This will permanently delete all your chat history.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleClearHistory}>Continue</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </CardHeader>
           <CardContent>
             {conversations.length > 0 ? (
