@@ -1,12 +1,12 @@
 'use server';
 
 import { ai } from '@/ai/genkit';
-import { translateQuery, detectLanguage as detectLanguageFlow } from '@/ai/flows/multilingual-query-support';
+import { translateQuery, detectLanguage as detectLanguageFlow, DetectLanguageInput } from '@/ai/flows/multilingual-query-support';
 
-export async function detectLanguage(text: string): Promise<string> {
-  if (!text) return 'English';
+export async function detectLanguage(input: DetectLanguageInput): Promise<string> {
+  if (!input.text) return 'English';
   try {
-    const result = await detectLanguageFlow({ text });
+    const result = await detectLanguageFlow(input);
     // Default to English if detection is unclear or returns a non-string.
     return result.language || 'English';
   } catch (error) {

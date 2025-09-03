@@ -18,6 +18,8 @@ import type { ChartConfig } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, query, orderBy, onSnapshot, DocumentData } from 'firebase/firestore';
+import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
+import { SheetTitle } from '@/components/ui/sheet';
 
 
 type Message = {
@@ -224,7 +226,7 @@ export default function ChatPage() {
             let detectedLang = 'English';
             
             if(currentInput.trim()){
-                detectedLang = await detectLanguage(currentInput);
+                detectedLang = await detectLanguage({ text: currentInput });
             }
         
             if (detectedLang !== 'English' && currentInput.trim()) {

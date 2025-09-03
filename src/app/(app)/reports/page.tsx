@@ -52,7 +52,7 @@ export default function ReportsPage() {
 
     try {
       let queryInEnglish = query;
-      const detectedLang = await detectLanguage(query);
+      const detectedLang = await detectLanguage({ text: query });
 
       if (detectedLang !== 'English' && detectedLang) {
         queryInEnglish = await translateToEnglish(query);
