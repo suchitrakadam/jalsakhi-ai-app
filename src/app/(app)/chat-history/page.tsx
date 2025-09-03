@@ -21,41 +21,73 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+} from "@/components/ui/alert-dialog";
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, DocumentData, Timestamp } from 'firebase/firestore';
 
 
 type Message = {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
-  timestamp?: string;
+  timestamp: Timestamp;
+  conversationId?: string;
+  chartData?: any;
+  chartConfig?: any;
+  chartKeys?: string[];
+  imageUrl?: string;
 };
 
 type Conversation = {
   id: string;
   title: string;
   messages: Message[];
+  lastMessageTimestamp: Timestamp;
 };
 
 export default function ChatHistoryPage() {
-  const [history, setHistory] = useState<Conversation[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
 
   useEffect(() => {
-    // This component is now for display purposes and doesn't fetch from localStorage.
-    // The main chat page handles Firestore.
-  }, []);
+    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const messages: Message[] = [];
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        messages.push({ id: doc.id, ...data } as Message);
+      });
 
-  const clearHistory = () => {
-    // This would need to be implemented to clear Firestore data,
-    // which is a destructive action and should be handled with care.
-    console.log("Clearing history from Firestore is not implemented in this example.");
-  };
-  
-  const deleteConversation = (conversationId: string) => {
-     // This would need to be implemented to delete from Firestore.
-    console.log(`Deleting conversation ${conversationId} from Firestore is not implemented.`);
-  }
+      const groupedConversations = messages.reduce((acc, message) => {
+        const conversationId = message.conversationId || 'default';
+        if (!acc[conversationId]) {
+          acc[conversationId] = [];
+        }
+        acc[conversationId].push(message);
+        return acc;
+      }, {} as Record<string, Message[]>);
+      
+      const conversationsArray: Conversation[] = Object.entries(groupedConversations)
+        .map(([id, messages]) => {
+          const firstUserMessage = messages.find(m => m.role === 'user');
+          const lastMessage = messages[messages.length - 1];
+          return {
+            id,
+            title: firstUserMessage?.content.substring(0, 40) || 'Conversation',
+            messages,
+            lastMessageTimestamp: lastMessage.timestamp
+          };
+        })
+        .sort((a, b) => b.lastMessageTimestamp.toMillis() - a.lastMessageTimestamp.toMillis());
+        
+      setConversations(conversationsArray);
+      if (conversationsArray.length > 0 && !selectedConversation) {
+        setSelectedConversation(conversationsArray[0]);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [selectedConversation]);
 
 
   return (
@@ -67,48 +99,48 @@ export default function ChatHistoryPage() {
               <History className="w-6 h-6" />
               <span>Conversations</span>
             </CardTitle>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm" disabled={true} className="h-8 px-2">
-                  <Trash2 className="w-4 h-4 mr-1" />
-                  Clear
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone. This will permanently delete all your chat history from Firestore.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={clearHistory}>Continue</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground text-sm">Chat history is now stored in Firestore and this view is for demonstration.</p>
+            {conversations.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                    {conversations.map(conv => (
+                        <Button
+                            key={conv.id}
+                            variant={selectedConversation?.id === conv.id ? 'secondary' : 'ghost'}
+                            className="justify-start text-left h-auto"
+                            onClick={() => setSelectedConversation(conv)}
+                        >
+                           <div className="flex flex-col gap-1">
+                             <span className="font-medium truncate">{conv.title}</span>
+                             <span className="text-xs text-muted-foreground">
+                                {new Date(conv.lastMessageTimestamp.toDate()).toLocaleString()}
+                             </span>
+                           </div>
+                        </Button>
+                    ))}
+                </div>
+            ) : (
+                <p className="text-muted-foreground text-sm">No chat history found.</p>
+            )}
           </CardContent>
         </Card>
       </div>
 
       <div className="md:col-span-2">
-        <Card className="h-full">
+        <Card className="h-[calc(100vh-8rem)]">
           <CardHeader>
-            <CardTitle className="font-headline">
-              {selectedConversation ? 'Conversation Details' : 'Select a Conversation'}
+            <CardTitle className="font-headline truncate">
+              {selectedConversation ? selectedConversation.title : 'Select a Conversation'}
             </CardTitle>
             {selectedConversation && (
                  <CardDescription>
-                    {new Date(selectedConversation.messages[0]?.timestamp || Date.now()).toLocaleString()}
+                    Last message on {new Date(selectedConversation.lastMessageTimestamp.toDate()).toLocaleString()}
                 </CardDescription>
             )}
           </CardHeader>
-          <CardContent>
+          <CardContent className="h-[calc(100%-8rem)] overflow-y-auto">
             {selectedConversation ? (
-              <div className="space-y-4">
+              <div className="space-y-4 pr-4">
                  {selectedConversation.messages.map(message => (
                      message.role !== 'system' && (
                         <div key={message.id} className={cn('flex items-start gap-4', message.role === 'user' && 'justify-end')}>
@@ -132,9 +164,9 @@ export default function ChatHistoryPage() {
                 ))}
               </div>
             ) : (
-              <div className="text-center text-muted-foreground flex flex-col items-center justify-center h-64">
+              <div className="text-center text-muted-foreground flex flex-col items-center justify-center h-full">
                 <History className="w-16 h-16 mb-4" />
-                <p>Chat history is now managed via Firestore. This page is a placeholder.</p>
+                <p>Your conversation history will be displayed here.</p>
               </div>
             )}
           </CardContent>
