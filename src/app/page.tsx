@@ -1,3 +1,6 @@
-import AppRootPage from '@/app/(app)/page';
+import { redirect } from 'next/navigation';
 
-export default AppRootPage;
+export default function RootPage() {
+  redirect('/login');
+  return null;
+}

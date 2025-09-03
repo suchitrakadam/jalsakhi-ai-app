@@ -10,6 +10,7 @@ import { Bot, FileText, Sparkles, Wand2, Download } from 'lucide-react';
 import { translateToEnglish, translateResponse, detectLanguage } from '@/app/actions';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { useAuth } from '@/contexts/auth-context';
 
 const exampleQueries = [
     'Groundwater levels in northern India for the last decade.',
@@ -28,6 +29,7 @@ type ReportHistoryItem = {
   report: string;
   timestamp: string;
   language: string;
+  userId?: string;
 }
 
 export default function ReportsPage() {
@@ -35,6 +37,7 @@ export default function ReportsPage() {
   const [report, setReport] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const { user } = useAuth();
   const reportRef = useRef<HTMLDivElement>(null);
 
   const handleGenerateReport = async () => {
@@ -42,6 +45,14 @@ export default function ReportsPage() {
       toast({
         title: 'Query is empty',
         description: 'Please enter a topic for the report.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!user) {
+      toast({
+        title: 'Not authenticated',
+        description: 'You must be logged in to generate a report.',
         variant: 'destructive',
       });
       return;
@@ -76,6 +87,7 @@ export default function ReportsPage() {
         report: finalReport,
         timestamp: new Date().toISOString(),
         language: detectedLang || 'English',
+        userId: user.uid,
       };
 
       const history: ReportHistoryItem[] = JSON.parse(localStorage.getItem('reportHistory') || '[]');

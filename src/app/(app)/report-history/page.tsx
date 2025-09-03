@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useAuth } from '@/contexts/auth-context';
 
 type ReportHistoryItem = {
   id: string;
@@ -27,19 +28,26 @@ type ReportHistoryItem = {
   report: string;
   timestamp: string;
   language: string;
+  userId?: string;
 };
 
 export default function ReportHistoryPage() {
   const [history, setHistory] = useState<ReportHistoryItem[]>([]);
+  const { user } = useAuth();
 
   useEffect(() => {
-    const storedHistory = JSON.parse(localStorage.getItem('reportHistory') || '[]');
-    setHistory(storedHistory);
-  }, []);
+    const storedHistory: ReportHistoryItem[] = JSON.parse(localStorage.getItem('reportHistory') || '[]');
+    if(user) {
+        setHistory(storedHistory.filter(item => item.userId === user.uid));
+    }
+  }, [user]);
 
   const clearHistory = () => {
-    localStorage.removeItem('reportHistory');
-    setHistory([]);
+    if (user) {
+        const otherUsersHistory = JSON.parse(localStorage.getItem('reportHistory') || '[]').filter((item: ReportHistoryItem) => item.userId !== user.uid);
+        localStorage.setItem('reportHistory', JSON.stringify(otherUsersHistory));
+        setHistory([]);
+    }
   };
 
   return (

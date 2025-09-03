@@ -16,9 +16,8 @@ import WaterChart from '@/components/water-chart';
 import type { ChartConfig } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, query, orderBy, onSnapshot, DocumentData } from 'firebase/firestore';
-import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
-import { SheetTitle } from '@/components/ui/sheet';
+import { collection, addDoc, query, orderBy, onSnapshot, DocumentData, where } from 'firebase/firestore';
+import { useAuth } from '@/contexts/auth-context';
 
 
 type Message = {
@@ -31,6 +30,8 @@ type Message = {
   fileName?: string;
   timestamp?: string;
   imageUrl?: string;
+  userId?: string;
+  conversationId?: string;
 };
 
 type Conversation = {
@@ -52,17 +53,27 @@ export default function ChatPage() {
   const [fileDataUri, setFileDataUri] = useState<string | null>(null);
 
   const { toast } = useToast();
+  const { user } = useAuth();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-
   useEffect(() => {
-    const newConversationId = `conversation_${Date.now()}`;
-    setCurrentConversationId(newConversationId);
+    if (!user) return;
 
-    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    const conversationId = currentConversationId || `conversation_${Date.now()}`;
+    if (!currentConversationId) {
+      setCurrentConversationId(conversationId);
+    }
+    
+    const q = query(
+      collection(db, "chats"), 
+      where("userId", "==", user.uid),
+      where("conversationId", "==", conversationId),
+      orderBy("timestamp", "asc")
+    );
+
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const dbMessages: Message[] = [];
        querySnapshot.forEach((doc) => {
@@ -83,7 +94,7 @@ export default function ChatPage() {
         const initialMessage: Message = {
           id: 'init',
           role: 'assistant',
-          content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today? Your messages will be stored in Firestore.",
+          content: "Hello! I am JalSakhi AI, your virtual assistant for India's groundwater data. How can I help you today?",
           timestamp: new Date().toISOString(),
         };
         setMessages([initialMessage]);
@@ -93,7 +104,7 @@ export default function ChatPage() {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [user, currentConversationId]);
 
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -186,7 +197,7 @@ export default function ChatPage() {
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if ((!input.trim() && !uploadedFile) || isLoading) return;
+    if ((!input.trim() && !uploadedFile) || isLoading || !user || !currentConversationId) return;
 
     abortControllerRef.current = new AbortController();
 
@@ -196,7 +207,9 @@ export default function ChatPage() {
     await addDoc(collection(db, "chats"), {
       role: 'user',
       content: userMessageContent,
-      timestamp: userMessageTimestamp
+      timestamp: userMessageTimestamp,
+      userId: user.uid,
+      conversationId: currentConversationId
     });
 
     const currentInput = input;
@@ -246,6 +259,8 @@ export default function ChatPage() {
           role: 'assistant',
           content,
           timestamp: assistantMessageTimestamp,
+          userId: user.uid,
+          conversationId: currentConversationId,
         };
 
         if (chart) {

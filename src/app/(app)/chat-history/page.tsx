@@ -23,7 +23,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, DocumentData, Timestamp, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, DocumentData, Timestamp, where, getDocs, writeBatch } from 'firebase/firestore';
+import { useAuth } from '@/contexts/auth-context';
 
 
 type Message = {
@@ -48,9 +49,17 @@ type Conversation = {
 export default function ChatHistoryPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const { user } = useAuth();
 
   useEffect(() => {
-    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    if (!user) return;
+
+    const q = query(
+      collection(db, "chats"), 
+      where("userId", "==", user.uid),
+      orderBy("timestamp", "asc")
+    );
+
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const messages: Message[] = [];
       querySnapshot.forEach((doc) => {
@@ -81,7 +90,7 @@ export default function ChatHistoryPage() {
         .sort((a, b) => b.lastMessageTimestamp.toMillis() - a.lastMessageTimestamp.toMillis());
         
       setConversations(conversationsArray);
-      if (conversationsArray.length > 0 && !selectedConversation) {
+      if (conversationsArray.length > 0 && (!selectedConversation || !conversationsArray.find(c => c.id === selectedConversation.id))) {
         setSelectedConversation(conversationsArray[0]);
       } else if (conversationsArray.length === 0) {
         setSelectedConversation(null);
@@ -89,10 +98,11 @@ export default function ChatHistoryPage() {
     });
 
     return () => unsubscribe();
-  }, [selectedConversation]);
+  }, [user, selectedConversation]);
   
   const handleClearHistory = async () => {
-    const q = query(collection(db, "chats"));
+    if(!user) return;
+    const q = query(collection(db, "chats"), where("userId", "==", user.uid));
     const querySnapshot = await getDocs(q);
     const batch = writeBatch(db);
     querySnapshot.forEach((doc) => {
