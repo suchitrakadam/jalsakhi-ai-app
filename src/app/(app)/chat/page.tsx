@@ -17,7 +17,7 @@ import WaterChart from '@/components/water-chart';
 import type { ChartConfig } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, addDoc, query, orderBy, onSnapshot, DocumentData } from 'firebase/firestore';
 
 
 type Message = {
@@ -72,6 +72,10 @@ export default function ChatPage() {
           id: doc.id,
           role: data.role,
           content: data.content,
+          chartData: data.chartData,
+          chartConfig: data.chartConfig,
+          chartKeys: data.chartKeys,
+          imageUrl: data.imageUrl,
           timestamp: data.timestamp?.toDate()?.toISOString(),
         });
       });
@@ -252,14 +256,20 @@ export default function ChatPage() {
             const { text: content, chart } = parseResponseForChart(finalResponse);
             
             const assistantMessageTimestamp = new Date();
-            await addDoc(collection(db, "chats"), {
+
+            const messageData: DocumentData = {
               role: 'assistant',
               content,
-              chartData: chart?.data,
-              chartConfig: chart?.config,
-              chartKeys: chart?.keys,
-              timestamp: assistantMessageTimestamp
-            });
+              timestamp: assistantMessageTimestamp,
+            };
+
+            if (chart) {
+              messageData.chartData = chart.data;
+              messageData.chartConfig = chart.config;
+              messageData.chartKeys = chart.keys;
+            }
+
+            await addDoc(collection(db, 'chats'), messageData);
 
             const chartPayload = chart ? { data: chart.data, config: chart.config, keys: chart.keys } : null;
             if(chartPayload){
